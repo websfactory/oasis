@@ -81,6 +81,7 @@ class PlatformUtils:
             post_type_result = self._get_post_type(post_id)
             if post_type_result is None:
                 continue
+            num_reports = 0  # fix: quote type branch never assigned this
             original_user_id_query = (
                 "SELECT user_id FROM post WHERE post_id = ?")
             if post_type_result["type"] == "repost":
