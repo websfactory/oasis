@@ -52,7 +52,7 @@ class OasisEnv:
         agent_graph: AgentGraph,
         platform: Union[DefaultPlatformType, Platform],
         database_path: str = None,
-        semaphore: int = 128,
+        semaphore: int = 8,
     ) -> None:
         r"""Init the oasis environment.
 

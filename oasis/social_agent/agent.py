@@ -13,11 +13,14 @@
 # =========== Copyright 2023 @ CAMEL-AI.org. All Rights Reserved. ===========
 from __future__ import annotations
 
+import asyncio
 import inspect
 import logging
 import sys
 from datetime import datetime
 from typing import TYPE_CHECKING, Any, Callable, List, Optional, Union
+
+import openai
 
 from camel.agents import ChatAgent
 from camel.messages import BaseMessage
@@ -136,7 +139,24 @@ class SocialAgent(ChatAgent):
             agent_log.info(
                 f"Agent {self.social_agent_id} observing environment: "
                 f"{env_prompt}")
-            response = await self.astep(user_msg)
+            _retry_delays = [2, 4, 8]
+            response = None
+            for _attempt, _delay in enumerate([0] + _retry_delays):
+                if _delay > 0:
+                    agent_log.warning(
+                        f"Agent {self.social_agent_id} retry {_attempt}/"
+                        f"{len(_retry_delays)} after {_delay}s delay")
+                    await asyncio.sleep(_delay)
+                try:
+                    response = await self.astep(user_msg)
+                    break
+                except openai.APIConnectionError as _conn_err:
+                    if _attempt < len(_retry_delays):
+                        continue
+                    agent_log.error(
+                        f"Agent {self.social_agent_id} APIConnectionError "
+                        f"after {len(_retry_delays)} retries: {_conn_err}")
+                    raise
             for tool_call in response.info['tool_calls']:
                 action_name = tool_call.tool_name
                 args = tool_call.args
@@ -150,6 +170,11 @@ class SocialAgent(ChatAgent):
                 # self.perform_agent_graph_action(action_name, args)
 
                 return response
+            # tool_calls가 비어있는 경우 (LLM이 아무 행동도 선택 안 함)
+            agent_log.info(
+                f"Agent {self.social_agent_id} → 행동 없음 | "
+                f"LLM 응답: {response.msg.content[:300] if response.msg else 'None'}"
+            )
         except Exception as e:
             agent_log.error(f"Agent {self.social_agent_id} error: {e}")
             return e
@@ -173,7 +198,7 @@ class SocialAgent(ChatAgent):
             "role":
             self.system_message.role_name,
             "content":
-            self.system_message.content.split("# RESPONSE METHOD")[0],
+            self.system_message.content.split("# RESPONSE FORMAT")[0],
         }] + openai_messages + [{
             "role": "user",
             "content": self.test_prompt
@@ -212,7 +237,7 @@ class SocialAgent(ChatAgent):
             "role":
             self.system_message.role_name,
             "content":
-            self.system_message.content.split("# RESPONSE METHOD")[0],
+            self.system_message.content.split("# RESPONSE FORMAT")[0],
         }] + openai_messages + [{
             "role": "user",
             "content": interview_prompt
